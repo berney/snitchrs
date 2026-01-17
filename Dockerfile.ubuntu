@@ -1,0 +1,42 @@
+FROM ubuntu
+# Install build dependencies
+RUN <<-EOF
+  apt update || exit 1
+  apt install -y bat fd-find ripgrep file || exit 1
+  apt install -y curl build-essential || exit 1
+  apt install -y lsb-release wget software-properties-common gnupg || exit 1
+EOF
+RUN <<-EOF
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y || exit 1
+  . "$HOME/.cargo/env" || exit 1
+  type rustup || exit 1
+  rustup toolchain list || exit 1
+  rustup toolchain install nightly || exit 1
+  rustup default nightly || exit 1
+  rustc --version || exit 1
+  # needed if you use crate network-types and probably other
+  rustup component add rust-src --toolchain nightly-x86_64-unknown-linux-gnu || exit 1
+EOF
+RUN <<-EOF
+  curl -LO https://apt.llvm.org/llvm.sh || exit 1
+  chmod +x llvm.sh || exit 1
+  ./llvm.sh 17 || exit 1
+EOF
+RUN <<-EOF
+  apt install libpolly-17-dev libzstd-dev zlib1g-dev || exit 1
+EOF
+RUN <<-EOF
+  . "$HOME/.cargo/env" || exit 1
+  cargo install --git https://github.com/aya-rs/bpf-linker --no-default-features || exit 1
+EOF
+ADD . /src
+WORKDIR /src
+# Build project
+RUN <<-EOF
+  . "$HOME/.cargo/env" || exit 1
+  cargo xtask build-ebpf || exit 1
+  cargo xtask build-ebpf --release || exit 1
+  cargo build || exit 1
+  cargo build --release || exit 1
+EOF
+
